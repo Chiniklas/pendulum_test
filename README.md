@@ -15,7 +15,7 @@ pendulum_swingup/
 │   │   ├── pid_control.py         # 主动关节的角度 PID
 │   │   ├── energy_shaping_control.py  # 能量整形控制器占位
 │   │   ├── lqr_control.py         # 轨迹优化与 TVLQR 摆起
-│   │   └── mpc_control.py         # MPCController 占位
+│   │   └── mpc_control.py         # 带力矩约束的滚动时域 MPC
 │   ├── visualization/
 │   │   └── visualize_motor.py     # 电机可视化类 MotorVisualizer
 │   └── analysis/
@@ -80,6 +80,7 @@ python -m unittest discover -s tests -p test_model_build.py
 conda activate pendulum_test
 python tests/test_controller.py  # 默认 PID + fully_actuated
 python tests/test_controller.py --controller lqr --mode all -headless
+python tests/test_controller.py --controller mpc --mode all -headless
 python tests/test_controller.py --controller pid --mode pendubot
 python tests/test_controller.py --controller pid --mode acrobot
 python tests/test_controller.py --mode all -headless  # 同一轮测试三种驱动模式
@@ -93,9 +94,12 @@ python tests/test_controller.py --mode all -headless  # 同一轮测试三种驱
 |---|---|---|
 | `pid` | 关节角 PID 闭环 | 无，实际仿真输出也不裁剪 |
 | `lqr` | 受限摆起轨迹 + TVLQR 全程反馈，末段直立平衡 | ±5 N·m |
-| `mpc`、`energy_shaping` | 控制律占位，运行执行器限幅检查 | ±5 N·m |
+| `mpc` | 受限摆起轨迹 + 滚动时域 MPC，末段直立平衡 | ±5 N·m |
+| `energy_shaping` | 控制律占位，运行执行器限幅检查 | ±5 N·m |
 
 LQR 从同一初始状态开始摆起。前 6 s 的参考轨迹由 CasADi/IPOPT 用 Hermite–Simpson 配点法求解，前馈预留 4% 的反馈力矩余量。各模式按自身质量、惯量、关节阻尼和主动轴规划。控制器以仿真步长沿参考轨迹反向求解离散 Riccati 递推，实际输入为前馈力矩加状态反馈，最后 2 s 使用直立平衡点增益。归档 CSV 中的 `*_feedforward_nm`、`*_requested_nm`、`*_applied_nm` 分别是前馈、反馈合成后的请求和实际电机输出。改变起点、时长或限幅可能需要调整配点数和初始轨迹猜测。
+
+MPC 与 TVLQR 共用前 6 s 的摆起参考轨迹。MPC 每 10 ms 根据实际角度和角速度预测未来 20 步（0.20 s），通过有界最小二乘同时优化这一窗口内各主动关节的力矩。每个预测步都受 ±5 N·m 限制。仿真只施加第一步的力矩，保持 10 ms 后重新求解。末端代价来自参考轨迹上的 Riccati 递推；摆起完成后继续在线优化以保持直立。预测步数和控制间隔分别由 MPC 的 `task.yaml` 中的 `horizon_steps` 和 `control_interval_s` 指定。
 
 限幅检查对各主动关节发出 0.25 s 的 +8 N·m 指令，随后置零。实验类型和输入均写入当轮配置。被动关节没有电机指令。可运行 `python -m unittest discover -s tests -v` 验证模型和力矩行为。
 
@@ -107,7 +111,7 @@ LQR 从同一初始状态开始摆起。前 6 s 的参考轨迹由 CasADi/IPOPT 
 | `trace.csv` | 时间、两个关节的实际角度和速度、主动关节请求和实际力矩、电机轴心与配重中心的 XZ 坐标 |
 | `simulation.gif` | 从本轮记录的真实关节姿态渲染的 20 fps 动画 |
 | `trajectories.png` | 本轮电机响应和末端路径 |
-| `joint_tracking.png` | PID 和 LQR 实验的实际角度与直立参考；LQR 另画出摆起参考轨迹 |
+| `joint_tracking.png` | 各闭环实验的实际角度与直立参考；TVLQR 和 MPC 另画出摆起参考轨迹 |
 
 可用 `python src/analysis/generate_gif.py results/<时间戳>` 从该轮配置与 CSV 重新生成动画。
 

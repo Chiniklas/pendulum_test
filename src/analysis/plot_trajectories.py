@@ -143,7 +143,7 @@ def save_round_analysis(output, model, trace, task, controller, mode, *, referen
     fig = plot_trajectories(model, trace.times, trace.signals, trace.paths)
     fig.suptitle(f"{controller.upper()}  /  {mode}  /  {task['experiment']}")
     fig.savefig(output / "trajectories.png", dpi=150)
-    if controller in ("pid", "lqr"):
+    if controller in ("pid", "lqr", "mpc"):
         fig = Figure(figsize=(9, 5), layout="constrained")
         for i, name in enumerate(joint_names):
             ax = fig.add_subplot(2, 1, i + 1)

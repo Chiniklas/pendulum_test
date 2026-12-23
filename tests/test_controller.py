@@ -24,6 +24,7 @@ from analysis.plot_trajectories import record_simulation, save_round_analysis
 from pendulum_control.model import CONTROLLERS, DRIVEN_JOINTS, build_model, load_task
 from pendulum_control.pid_control import PIDController
 from pendulum_control.lqr_control import LQRController
+from pendulum_control.mpc_control import MPCController
 
 
 def run_round(controller, mode, results_dir, *, show_viewer=True):
@@ -54,6 +55,9 @@ def simulate_mode(controller, mode, output, started, show_viewer, keep_window):
     elif controller == "lqr":
         task["experiment"] = "trajectory-optimized TVLQR swing-up"
         control = LQRController(model, task)
+    elif controller == "mpc":
+        task["experiment"] = "constrained receding-horizon MPC swing-up"
+        control = MPCController(model, task)
     else:
         task["experiment"] = "actuator limit check"
         task["test_input"] = {"torque_nm_per_motor": 8.0, "pulse_duration_s": 0.25}
@@ -86,7 +90,7 @@ def simulate_mode(controller, mode, output, started, show_viewer, keep_window):
         trace = record_simulation(model, task["initial_angles_deg"], control, task["duration_s"],
                                   data=data, observe=sync_viewer if viewer is not None else None)
         reference = None
-        if controller == "lqr":
+        if controller in ("lqr", "mpc"):
             indices = np.rint(trace.times / model.opt.timestep).astype(int).clip(0, len(control.reference) - 1)
             reference = np.column_stack((control.reference[indices], control.feedforward[indices]))
         archive_round(output, model, trace, task, controller, mode, reference=reference)
@@ -128,19 +132,25 @@ class TestController(unittest.TestCase):
                             if case_id >= 0:
                                 self.assertAlmostEqual(model.body_mass[case_id], .342)
 
-    def test_lqr_swings_up_with_bounded_actuator_torques(self):
-        for mode in DRIVEN_JOINTS:
-            with self.subTest(mode=mode):
-                task = load_task("lqr", mode)
-                model = build_model(mode, "lqr", task=task)
-                control = LQRController(model, task)
-                trace = record_simulation(model, task["initial_angles_deg"], control, task["duration_s"])
-                self.assertLessEqual(np.max(np.abs(trace.signals[:, :, 2])), task["torque_limit_nm"] + 1e-8)
-                self.assertLessEqual(np.max(np.abs(control.feedforward)), task["torque_limit_nm"])
-                final = trace.times >= task["duration_s"] - 0.5
-                error = trace.angles[final] - np.deg2rad(task["target_angles_deg"])
-                self.assertLess(np.max(np.abs(error)), np.deg2rad(1.0))
-                self.assertLess(np.max(np.abs(trace.velocities[final])), 0.1)
+    def test_swingup_with_bounded_actuator_torques(self):
+        for method, controller_class in (("lqr", LQRController), ("mpc", MPCController)):
+            for mode in DRIVEN_JOINTS:
+                with self.subTest(method=method, mode=mode):
+                    task = load_task(method, mode)
+                    model = build_model(mode, method, task=task)
+                    control = controller_class(model, task)
+                    trace = record_simulation(model, task["initial_angles_deg"], control, task["duration_s"])
+                    self.assertLessEqual(np.max(np.abs(trace.signals[:, :, 2])), task["torque_limit_nm"] + 1e-8)
+                    self.assertLessEqual(np.max(np.abs(control.feedforward)), task["torque_limit_nm"])
+                    if method == "mpc":
+                        np.testing.assert_allclose(trace.requested, trace.signals[:, :, 2], atol=1e-8)
+                        # Hold the first optimized input until the next control tick.
+                        held = trace.requested[:-1].reshape(-1, control.stride, model.nu)
+                        np.testing.assert_allclose(np.diff(held, axis=1), 0.0, atol=1e-12)
+                    final = trace.times >= task["duration_s"] - 0.5
+                    error = trace.angles[final] - np.deg2rad(task["target_angles_deg"])
+                    self.assertLess(np.max(np.abs(error)), np.deg2rad(1.0))
+                    self.assertLess(np.max(np.abs(trace.velocities[final])), 0.1)
 
     def test_pid_feedback(self):
         for mode, driven in DRIVEN_JOINTS.items():
