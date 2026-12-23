@@ -1,5 +1,7 @@
 <mujoco model="Wall-mounted double pendulum">
-  <option gravity="0 0 -9.81" timestep="0.002" integrator="RK4"/>
+  <option gravity="0 0 -9.81" timestep="0.002" integrator="RK4">
+    <flag gravity="enable" contact="enable"/>
+  </option>
   <statistic center="0 0 0.63" extent="0.78"/>
   <visual>
     <global azimuth="103" elevation="-9" offwidth="1100" offheight="900"/>
@@ -9,9 +11,10 @@
   </visual>
   <default>
     <joint type="hinge" axis="0 1 0"/>
-    <geom contype="0" conaffinity="0"/>
+    <geom contype="1" conaffinity="1"/>
     <default class="hardware">
-      <geom type="cylinder" quat=".70710678 .70710678 0 0" material="steel" mass="0"/>
+      <!-- Bearings and fasteners are part of the constrained assembly. -->
+      <geom type="cylinder" contype="0" conaffinity="0" quat=".70710678 .70710678 0 0" material="steel" mass="0"/>
     </default>
   </default>
   <asset>

@@ -50,6 +50,34 @@ class TestDoublePendulum(unittest.TestCase):
         self.assertEqual(model.site("tip_center").bodyid[0], lower)
         self.assertAlmostEqual(model.body_mass[lower], 1.10)
 
+    def test_gravity_and_ground_contact(self):
+        model = build_model("fully_actuated")
+        np.testing.assert_allclose(model.opt.gravity, [0, 0, -9.81])
+        data = mujoco.MjData(model)
+        data.qpos[0] = 0.3
+        mujoco.mj_forward(model, data)
+        self.assertGreater(np.linalg.norm(data.qacc), 0.1)
+        self.assertEqual(data.ncon, 0)
+
+        # Raise only the test floor into the wheel's swing arc.
+        spec = mujoco.MjSpec.from_file(str(MODEL_PATH))
+        spec.geom("ground").pos[2] = 0.055
+        model = spec.compile()
+        data = mujoco.MjData(model)
+        data.qpos[0] = 0.3
+        ground = model.geom("ground").id
+        wheel = model.geom("tip_weight").id
+        for _ in range(600):
+            mujoco.mj_forward(model, data)
+            for i, contact in enumerate(data.contact):
+                if {contact.geom1, contact.geom2} == {ground, wheel}:
+                    force = np.zeros(6)
+                    mujoco.mj_contactForce(model, data, i, force)
+                    if force[0] > 0:
+                        return
+            mujoco.mj_step(model, data)
+        self.fail("Wheel never produced a normal force on the raised floor")
+
     def test_free_swing_loses_energy(self):
         model = build_model("fully_actuated")
         model.opt.enableflags |= mujoco.mjtEnableBit.mjENBL_ENERGY
