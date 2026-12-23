@@ -1,6 +1,6 @@
 # pendulum_swingup
 
-摆起控制仿真项目。目标是让摆从自然下垂位置摆起，并在直立位置附近保持平衡。已提供 MuJoCo 双摆模型，控制器和训练流程待实现。
+摆起控制仿真项目。目标是让摆从自然下垂位置摆起，并在直立位置附近保持平衡。提供 MuJoCo 双摆模型、关节角 PID 闭环与每轮仿真的配置和轨迹归档。
 
 ## 项目结构
 
@@ -11,20 +11,23 @@ pendulum_swingup/
 ├── src/
 │   ├── pendulum_control/          # 摆起与平衡控制
 │   │   ├── model.py               # 加载模型并选择驱动模式
-│   │   ├── pid_control.py         # PIDController 占位
-│   │   ├── lqr_control.py         # LQRController 占位
+│   │   ├── config/                # 每种控制方法一份 task.yaml，内含三种驱动模式
+│   │   ├── pid_control.py         # 主动关节的角度 PID
+│   │   ├── energy_shaping_control.py  # 能量整形控制器占位
+│   │   ├── lqr_control.py         # 轨迹优化与 TVLQR 摆起
 │   │   └── mpc_control.py         # MPCController 占位
 │   ├── visualization/
 │   │   └── visualize_motor.py     # 电机可视化类 MotorVisualizer
 │   └── analysis/
 │       └── plot_trajectories.py    # 电机响应和末端轨迹
 ├── tests/
+│   ├── test_controller.py         # 运行一轮并保存分析
 │   ├── test_model_build.py        # 模型查看与驱动模式测试
 │   └── test_pick_up_cup.py        # 草图中的抓杯测试占位
 ├── rl_games/                      # 预留给强化学习训练代码与配置
 ├── results/
-│   └── 20261223_000000/           # 归档格式示例
-│       └── task.yaml              # 该次运行的任务配置
+│   └── <时间戳>/                  # 每次调用创建一个目录
+│       └── <驱动模式>/            # 该模式的 task.yaml、轨迹、分析图和 GIF
 ├── run_sim.sh                     # 仿真启动入口
 └── README.md
 ```
@@ -40,8 +43,15 @@ pendulum_swingup/
 初次建立环境时运行：
 
 ```bash
-conda create -n pendulum_test -c conda-forge python=3.11 mujoco-python=3.17 matplotlib-base
+conda create -n pendulum_test -c conda-forge python=3.11 mujoco-python=3.17 matplotlib-base pyyaml pillow scipy
+conda run -n pendulum_test python -m pip install casadi
 ```
+
+## 关节电机装配
+
+主动关节的电机采用圆柱壳体和输出轴。肩电机壳体固定在墙侧，肘电机壳体固定在上杆，输出轴分别随对应的被驱动杆运动。切换驱动模式会移除被动关节的电机质量和几何。两端外侧的 52 mm 垫片用于清楚显示装配关系。
+
+几何参照达妙 DM-J4340-2EC V1.0 的 57 mm 外径、53.3 mm 长度和约 362 g 整机质量。壳体和轴分别近似分配 342 g 和 20 g，MuJoCo 按均匀圆柱计算各自惯量。电机外观参数仅用于装配及刚体质量建模，关节力矩由下述控制配置决定。[达妙使用说明书，第 8 页](https://doc.switch-science.com/media/files/60198374-4f15-47e7-87ff-dbc539d61d72.pdf#page=9)
 
 ## 查看模型与选择驱动模式
 
@@ -54,13 +64,52 @@ conda activate pendulum_test
 ./run_sim.sh --mode acrobot         # 肘关节有电机，肩关节被动
 ```
 
-也可以直接运行 `python tests/test_model_build.py --mode acrobot`。终端会打印所加载 XML 的绝对路径与实际阻尼。修改 XML 后，在这一版查看器中点击 Reload 即可从磁盘重新编译并保留驱动模式。双摆初始自然下垂，在查看器的 Control 面板拖动电机滑块即可施加力矩。两个关节均采用理想直接力矩电机（MuJoCo `<motor>`，`gear="1"`），控制输入单位为 N·m，限幅为 ±15 N·m。例如 `data.ctrl[i] = 1.0` 向第 i 个启用的电机发送 +1 N·m。重力和粘性阻尼由仿真器单独计算。
+也可以直接运行 `python tests/test_model_build.py --mode acrobot`。终端会打印所加载 XML 的绝对路径与实际阻尼。修改 XML 后，在这一版查看器中点击 Reload 即可从磁盘重新编译并保留驱动模式。双摆初始自然下垂，在查看器的 Control 面板拖动电机滑块即可施加力矩。两个关节均采用理想直接力矩电机（MuJoCo `<motor>`，`gear="1"`），控制输入单位为 N·m。单独打开 XML 或省略 `--controller` 时，手动查看器沿用 ±15 N·m 的滑块范围。查看器可加 `--controller pid|lqr|mpc|energy_shaping` 使用对应仿真限幅。例如 `data.ctrl[i] = 1.0` 向第 i 个启用的电机发送 +1 N·m。重力和粘性阻尼由仿真器单独计算。
 
 三种模式共用同一份 XML。脚本在编译模型前移除当前模式用不到的电机，两个铰链始终可自由转动。可用以下命令验证各模式下的关节驱动力矩：
 
 ```bash
 python -m unittest discover -s tests -p test_model_build.py
 ```
+
+## 运行一轮控制测试
+
+在项目根目录执行：
+
+```bash
+conda activate pendulum_test
+python tests/test_controller.py  # 默认 PID + fully_actuated
+python tests/test_controller.py --controller lqr --mode all -headless
+python tests/test_controller.py --controller pid --mode pendubot
+python tests/test_controller.py --controller pid --mode acrobot
+python tests/test_controller.py --mode all -headless  # 同一轮测试三种驱动模式
+```
+
+默认打开 MuJoCo 原生窗口。指定单一模式时仅运行该模式。`--mode all` 依次运行三种模式，窗口自动切换，最后一个窗口保留至手动关闭。批量运行时加 `-headless`，仍会生成完整分析和 GIF。
+
+每个 `src/pendulum_control/config/<控制器>/task.yaml` 含有三个独立的驱动模式字典。角度顺序为肩、肘。PID 默认从 [30°, −15°] 静止释放，直立参考为 [180°, 0°]，时长为 8 s。PID 对主动关节的最短角误差做比例和积分反馈，对实测关节速度做微分反馈。每轮重置积分器。当前增益为仿真初值，可在 PID 配置中分别调整。
+
+| 控制方法 | 当前实验 | 每台主动电机的输出限幅 |
+|---|---|---|
+| `pid` | 关节角 PID 闭环 | 无，实际仿真输出也不裁剪 |
+| `lqr` | 受限摆起轨迹 + TVLQR 全程反馈，末段直立平衡 | ±5 N·m |
+| `mpc`、`energy_shaping` | 控制律占位，运行执行器限幅检查 | ±5 N·m |
+
+LQR 从同一初始状态开始摆起。前 6 s 的参考轨迹由 CasADi/IPOPT 用 Hermite–Simpson 配点法求解，前馈预留 4% 的反馈力矩余量。各模式按自身质量、惯量、关节阻尼和主动轴规划。控制器以仿真步长沿参考轨迹反向求解离散 Riccati 递推，实际输入为前馈力矩加状态反馈，最后 2 s 使用直立平衡点增益。归档 CSV 中的 `*_feedforward_nm`、`*_requested_nm`、`*_applied_nm` 分别是前馈、反馈合成后的请求和实际电机输出。改变起点、时长或限幅可能需要调整配点数和初始轨迹猜测。
+
+限幅检查对各主动关节发出 0.25 s 的 +8 N·m 指令，随后置零。实验类型和输入均写入当轮配置。被动关节没有电机指令。可运行 `python -m unittest discover -s tests -v` 验证模型和力矩行为。
+
+每次调用创建一个 `results/YYYYMMDD_HHMMSS_ffffff/`。该轮实际运行的每种驱动模式各有一个同名子目录，保存下表中的文件。终端会打印每个子目录的路径。
+
+| 文件 | 内容 |
+|---|---|
+| `task.yaml` | 本次控制器、驱动模式、有效参数、实验类型、起始状态、时长和步长 |
+| `trace.csv` | 时间、两个关节的实际角度和速度、主动关节请求和实际力矩、电机轴心与配重中心的 XZ 坐标 |
+| `simulation.gif` | 从本轮记录的真实关节姿态渲染的 20 fps 动画 |
+| `trajectories.png` | 本轮电机响应和末端路径 |
+| `joint_tracking.png` | PID 和 LQR 实验的实际角度与直立参考；LQR 另画出摆起参考轨迹 |
+
+可用 `python src/analysis/generate_gif.py results/<时间戳>` 从该轮配置与 CSV 重新生成动画。
 
 ## 绘制电机与末端轨迹
 
@@ -77,4 +126,4 @@ python src/analysis/plot_trajectories.py --mode acrobot --duration 5 --initial-d
 
 ## 结果归档
 
-每次运行使用一个独立的 `results/YYYYMMDD_HHMMSS/` 目录。`task.yaml` 保存本次运行使用的任务配置，日志、轨迹和图表可放在同一目录下。仓库中的 `20261223_000000/` 是格式示例。
+控制器测试的归档路径为 `results/<时间戳>/<驱动模式>/`。例如，默认运行的配置保存在 `results/<时间戳>/fully_actuated/task.yaml`。

@@ -1,0 +1,24 @@
+# Angle order: shoulder, elbow. Null tuning values are placeholders.
+fully_actuated:
+  driven_joints: [shoulder, elbow]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  torque_limit_nm: 5.0
+  energy_gain: null
+
+pendubot:
+  driven_joints: [shoulder]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  torque_limit_nm: 5.0
+  energy_gain: null
+
+acrobot:
+  driven_joints: [elbow]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  torque_limit_nm: 5.0
+  energy_gain: null

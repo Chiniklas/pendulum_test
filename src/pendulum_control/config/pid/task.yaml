@@ -1,0 +1,25 @@
+# Angle order: shoulder, elbow. Gains are initial simulation values.
+fully_actuated:
+  driven_joints: [shoulder, elbow]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  gains:
+    shoulder: {kp: 42.0, ki: 2.0, kd: 9.0}
+    elbow: {kp: 18.0, ki: 1.0, kd: 3.0}
+
+pendubot:
+  driven_joints: [shoulder]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  gains:
+    shoulder: {kp: 42.0, ki: 2.0, kd: 9.0}
+
+acrobot:
+  driven_joints: [elbow]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  gains:
+    elbow: {kp: 18.0, ki: 1.0, kd: 3.0}

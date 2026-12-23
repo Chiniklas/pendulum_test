@@ -12,12 +12,12 @@ import numpy as np
 
 # Also allow direct execution from outside the project root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from pendulum_control.model import DRIVEN_JOINTS, MODEL_PATH, build_model
+from pendulum_control.model import CONTROLLERS, DRIVEN_JOINTS, MODEL_PATH, build_model
 
 
-def load_for_viewer(mode):
+def load_for_viewer(mode, controller=None):
     """Compile the on-disk XML on every viewer load or reload."""
-    model = build_model(mode)
+    model = build_model(mode, controller)
     print(f"Loaded {MODEL_PATH} | {mode} | damping {model.dof_damping.tolist()} N·m·s/rad",
           flush=True)
     return model, mujoco.MjData(model)
@@ -100,5 +100,6 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="在 MuJoCo 查看器中展示双摆")
     parser.add_argument("--mode", choices=DRIVEN_JOINTS, default="fully_actuated")
+    parser.add_argument("--controller", choices=CONTROLLERS, help="apply the controller torque limits")
     args = parser.parse_args()
-    mujoco.viewer.launch(loader=partial(load_for_viewer, args.mode))
+    mujoco.viewer.launch(loader=partial(load_for_viewer, args.mode, args.controller))

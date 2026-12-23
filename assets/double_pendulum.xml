@@ -1,12 +1,13 @@
-<mujoco model="Wall-mounted double pendulum">
+<mujoco model="Double pendulum - DM joint motors">
   <option gravity="0 0 -9.81" timestep="0.002" integrator="RK4">
     <flag gravity="enable" contact="enable"/>
   </option>
   <statistic center="0 0 0.63" extent="0.78"/>
   <visual>
-    <global azimuth="103" elevation="-9" offwidth="1100" offheight="900"/>
+    <global azimuth="124" elevation="-13" offwidth="1100" offheight="900"/>
     <headlight ambient=".24 .25 .28" diffuse=".35 .35 .35" specular=".18 .18 .18"/>
     <quality shadowsize="4096"/>
+    <rgba haze=".43 .49 .52 1"/>
     <map shadowscale=".7"/>
   </visual>
   <default>
@@ -18,12 +19,13 @@
     </default>
   </default>
   <asset>
-    <texture name="sky" type="skybox" builtin="gradient" rgb1=".40 .50 .59" rgb2=".46 .53 .58" width="128" height="768"/>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1=".40 .50 .59" rgb2=".38 .45 .50" width="128" height="768"/>
     <texture name="tiles" type="2d" builtin="checker" rgb1=".43 .49 .52" rgb2=".46 .52 .55" width="512" height="512"/>
     <material name="floor" texture="tiles" texrepeat="2 2" texuniform="true" reflectance=".025"/>
     <material name="wall_finish" rgba=".64 .67 .65 1" specular=".12" shininess=".16"/>
+    <material name="washer_finish" rgba=".38 .45 .49 1" specular=".72" shininess=".65"/>
     <material name="steel" rgba=".64 .72 .76 1" specular=".9" shininess=".8"/>
-    <material name="dark" rgba=".08 .11 .14 1" specular=".5" shininess=".6"/>
+    <material name="dark" rgba=".13 .16 .18 1" specular=".5" shininess=".6"/>
     <material name="upper_finish" rgba=".77 .24 .085 1" specular=".58" shininess=".6"/>
     <material name="lower_finish" rgba=".06 .43 .53 1" specular=".58" shininess=".6"/>
     <material name="brass" rgba=".78 .50 .20 1" specular=".85" shininess=".75"/>
@@ -1142,17 +1144,29 @@
     <!-- The moving links run parallel to the front face of the grounded wall. -->
     <geom name="mounting_wall" type="box" pos="-.19 .23 .71" size=".61 .11 .71" material="wall_finish"/>
     <geom name="wall_flange" class="hardware" pos="0 .116 1.1" size=".057 .009" material="dark"/>
-    <geom name="bearing" class="hardware" pos="0 .067 1.1" size=".034 .047" material="steel"/>
-    <geom name="bearing_rim" class="hardware" pos="0 .026 1.1" size=".039 .008"/>
+    <geom name="wall_standoff" class="hardware" pos="0 .08215 1.1" size=".021 .02685"/>
+    <!-- DM-J4340-2EC envelope: 57 mm OD, 53.3 mm overall. Split mass is estimated. -->
+    <body name="shoulder_motor_case" pos="0 .03365 1.1">
+      <geom name="shoulder_case" class="hardware" size=".0285 .02165" material="dark" mass=".342"/>
+    </body>
     <body name="upper_link" pos="0 0 1.1">
       <joint name="shoulder" damping="0.20"/>
       <geom name="upper_rod" type="mesh" mesh="two_eye_link" pos="0 .007 0" mass=".10" material="upper_finish"/>
-      <geom name="shoulder_washer" class="hardware" pos="0 .015 0" size=".019 .003" material="dark"/>
+      <body name="shoulder_motor_shaft" pos="0 .007 0">
+        <geom name="shoulder_shaft" class="hardware" size=".010 .005" mass=".020"/>
+      </body>
+      <geom name="shoulder_washer" class="hardware" pos="0 -.001 0" size=".026 .003" material="washer_finish"/>
       <geom name="shoulder_pin" class="hardware" pos="0 .006 0" size=".010 .020"/>
-      <body name="lower_link" pos="0 0 -.5">
+      <body name="elbow_motor_case" pos="0 -.01965 -.5">
+        <geom name="elbow_case" class="hardware" size=".0285 .02165" material="dark" mass=".342"/>
+      </body>
+      <body name="lower_link" pos="0 -.0493 -.5">
         <joint name="elbow" damping="0.08"/>
         <geom name="lower_rod" type="mesh" mesh="two_eye_link" pos="0 -.007 0" mass=".10" material="lower_finish"/>
-        <geom name="elbow_washer" class="hardware" pos="0 .015 0" size=".017 .003" material="dark"/>
+        <body name="elbow_motor_shaft" pos="0 .003 0">
+          <geom name="elbow_shaft" class="hardware" size=".010 .005" mass=".020"/>
+        </body>
+        <geom name="elbow_washer" class="hardware" pos="0 -.015 0" size=".026 .003" material="washer_finish"/>
         <geom name="elbow_pin" class="hardware" pos="0 0 0" size=".010 .021"/>
         <!-- A fixed geom on lower_link: no terminal body, bearing or hinge. -->
         <geom name="tip_weight" type="mesh" mesh="annular_flywheel" pos="0 -.0215 -.5"

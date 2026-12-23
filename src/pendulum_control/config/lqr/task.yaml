@@ -1,0 +1,36 @@
+# Angle order: shoulder, elbow. TVLQR tracks a torque-constrained swing-up trajectory.
+fully_actuated:
+  driven_joints: [shoulder, elbow]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  swingup_duration_s: 6.0
+  planning_intervals: 120
+  seed_swings: 2
+  torque_limit_nm: 5.0
+  state_weights: {shoulder_angle: 40.0, elbow_angle: 30.0, shoulder_rate: 2.0, elbow_rate: 1.5}
+  input_weights: {shoulder: 0.5, elbow: 0.5}
+
+pendubot:
+  driven_joints: [shoulder]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  swingup_duration_s: 6.0
+  planning_intervals: 500
+  seed_swings: 2
+  torque_limit_nm: 5.0
+  state_weights: {shoulder_angle: 40.0, elbow_angle: 30.0, shoulder_rate: 2.0, elbow_rate: 1.5}
+  input_weights: {shoulder: 0.5}
+
+acrobot:
+  driven_joints: [elbow]
+  initial_angles_deg: [30, -15]
+  target_angles_deg: [180, 0]
+  duration_s: 8.0
+  swingup_duration_s: 6.0
+  planning_intervals: 300
+  seed_swings: 2
+  torque_limit_nm: 5.0
+  state_weights: {shoulder_angle: 40.0, elbow_angle: 30.0, shoulder_rate: 2.0, elbow_rate: 1.5}
+  input_weights: {elbow: 0.5}
