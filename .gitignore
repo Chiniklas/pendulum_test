@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+MUJOCO_LOG.TXT
+results/*
+!results/20261223_000000/
